@@ -32,6 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
+          # the healthcheck can pass during MySQL's temporary init server; wait for TCP
+          for i in $(seq 30); do mysql -h 127.0.0.1 -uroot -proot -e 'SELECT 1' >/dev/null 2>&1 && break; sleep 2; done
           for f in 01_schema 02_triggers 03_crud; do
             mysql -h 127.0.0.1 -uroot -proot inventory < mysql/$f.sql
           done
