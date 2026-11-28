@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16
+        env: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U app" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -f postgres/01_schema.sql -f postgres/02_triggers.sql -f postgres/03_crud.sql
+        env: { PGHOST: localhost, PGUSER: app, PGPASSWORD: app, PGDATABASE: app }
+
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mysql:8
+        env: { MYSQL_ROOT_PASSWORD: root, MYSQL_DATABASE: inventory }
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -proot" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for f in 01_schema 02_triggers 03_crud; do
+            mysql -h 127.0.0.1 -uroot -proot inventory < mysql/$f.sql
+          done
+
+  mongo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run -d --name mongo -v "$PWD/mongo:/s:ro" mongo:7
+          until docker exec mongo mongosh --quiet --eval 1 >/dev/null 2>&1; do sleep 2; done
+          docker exec mongo mongosh --quiet /s/init.js
